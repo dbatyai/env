@@ -19,7 +19,7 @@ Use exactly these sections, in this order. No metadata table, no other sections.
 
 <prose>
 
-## Approach
+## Goals
 
 - <bullet>
 
@@ -46,7 +46,7 @@ comfortably as one block; never merge two topics into a single paragraph. Keep e
 needed to convey its topic. Do not describe the current implementation in detail, do not narrate code paths,
 do not list file names, class names, or function names.
 
-### Approach
+### Goals
 
 Bullet list. Action items, suggested approach, and decisions already made about how the work will be done.
 Each bullet is one sentence, one decision or one action item. If a decision is genuinely undecided, it

@@ -14,11 +14,11 @@ Use exactly these sections, in this order, for every ticket type. No metadata ta
 ```markdown
 # <Ticket Title>
 
-## Description
+## Background
 
 <prose>
 
-## Tasks
+## Goals
 
 - <bullet>
 
@@ -27,13 +27,13 @@ Use exactly these sections, in this order, for every ticket type. No metadata ta
 - <bullet>
 ```
 
-### Description
+### Background
 
 Short prose, no bullets, usually a single paragraph. State what needs to happen and briefly why. For bugs, state the faulty behavior and the expected behavior. Do not repeat the broader context of the parent epic.
 
-### Tasks
+### Goals
 
-Bullet list. The framing and approach: how the work should be done. Name the components, directories, files, classes, or functions involved, and record decisions already made. If making a decision is part of the work, list it as a task.
+Bullet list. The framing and approach: action items about how and what should be done. Name the components, directories, files, classes, or functions involved, and record decisions already made. If making a decision is part of the work, list it as a task.
 
 ### Acceptance Criteria
 
@@ -57,6 +57,7 @@ Do not add an Open Questions section. A ticket must be ready to implement. If a 
 - Never add notes about what is out of scope, deferred, or excluded. If something is excluded, do not mention it.
 - No links or cross-references to other documents, tickets, or epics. The document must stand alone since it is copy-pasted elsewhere.
 - Do not wrap lines manually. Write each paragraph and each bullet as a single line; let the renderer wrap it.
+- Create text using markdown format. Display as raw markdown.
 
 ## Self-check before finishing
 
