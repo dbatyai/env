@@ -17,6 +17,7 @@ Ops:
   prune   <repo> <dir[:depth]>...
                                 remove broken symlinks under dirs pointing into repo
   unbackup <dir[:depth]>...     interactively remove *~ backups under dirs
+  pick                          ask per stdin line on /dev/tty, print accepted ones
 
 Environment:
   DRY_RUN=1                     print actions without performing them
@@ -39,6 +40,32 @@ strip_slash() {
 		s=${s%/}
 	done
 	printf '%s\n' "$s"
+}
+
+# Print the numeric ':<depth>' suffix of a <dir[:depth]> argument, or nothing.
+arg_depth() {
+	case $1 in
+	*:*)
+		d=${1##*:}
+		case $d in
+		'' | *[!0-9]*) ;;
+		*) printf '%s
+' "$d" ;;
+		esac
+		;;
+	esac
+}
+
+# Print a <dir[:depth]> argument with a valid ':<depth>' suffix stripped.
+arg_dir() {
+	d=$(arg_depth "$1")
+	if [ -n "$d" ]; then
+		printf '%s
+' "${1%:*}"
+	else
+		printf '%s
+' "$1"
+	fi
 }
 
 # Symlink <dest> -> absolute path of <src>, backing up a non-link dest to dest~.
@@ -125,20 +152,8 @@ dot_prune() {
 	repo=$(readlink -f "$(strip_slash "$1")")
 	shift
 	for arg in "$@"; do
-		dir=$arg
-		depth=
-		case $arg in
-		*:*)
-			d=${arg##*:}
-			case $d in
-			'' | *[!0-9]*) ;;
-			*)
-				dir=${arg%:*}
-				depth=$d
-				;;
-			esac
-			;;
-		esac
+		dir=$(arg_dir "$arg")
+		depth=$(arg_depth "$arg")
 		[ -d "$dir" ] || continue
 		find "$dir" ${depth:+-maxdepth "$depth"} -xtype l -print |
 			while IFS= read -r l; do
@@ -163,20 +178,8 @@ dot_unbackup() {
 		exit 1
 	fi
 	for arg in "$@"; do
-		dir=$arg
-		depth=
-		case $arg in
-		*:*)
-			d=${arg##*:}
-			case $d in
-			'' | *[!0-9]*) ;;
-			*)
-				dir=${arg%:*}
-				depth=$d
-				;;
-			esac
-			;;
-		esac
+		dir=$(arg_dir "$arg")
+		depth=$(arg_depth "$arg")
 		[ -d "$dir" ] || continue
 		find "$dir" ${depth:+-maxdepth "$depth"} -name '*~' -print -prune |
 			while IFS= read -r b; do
@@ -193,6 +196,24 @@ dot_unbackup() {
 	done
 }
 
+# Read candidates from stdin, ask for each on /dev/tty, print the accepted ones.
+dot_pick() {
+	[ $# -eq 0 ] || usage
+	if ! (: </dev/tty) 2>/dev/null; then
+		echo "pick: /dev/tty not readable, cannot prompt" >&2
+		exit 1
+	fi
+	while IFS= read -r name; do
+		[ -n "$name" ] || continue
+		printf "install '%s'? [y/N] " "$name" >/dev/tty
+		ans=
+		read -r ans </dev/tty || :
+		case $ans in
+		y | Y) printf '%s\n' "$name" ;;
+		esac
+	done
+}
+
 [ $# -ge 1 ] || usage
 op=$1
 shift
@@ -204,5 +225,6 @@ append) dot_append "$@" ;;
 fetch) dot_fetch "$@" ;;
 prune) dot_prune "$@" ;;
 unbackup) dot_unbackup "$@" ;;
+pick) dot_pick "$@" ;;
 *) usage ;;
 esac

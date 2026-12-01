@@ -1,7 +1,8 @@
 # Recipes run quietly; use V=1 to echo commands.
 XDG_CONFIG_HOME ?= $(HOME)/.config
 
-DOT := sh lib/dot.sh
+# DRY_RUN is passed explicitly so it survives sudo's environment reset.
+DOT := $(if $(DRY_RUN),env DRY_RUN=1 )sh lib/dot.sh
 SUDO ?= sudo
 STAMPS := .stamps
 Q := $(if $(V),,@)
@@ -13,11 +14,28 @@ PRUNE_DIRS := $(HOME):1 $(XDG_CONFIG_HOME)
 # Directories scanned by 'clean-backups' for '*~' backups (same ':<depth>' syntax).
 BACKUP_DIRS := $(PRUNE_DIRS) $(HOME)/.local:2
 
+# Distro from ID in /etc/os-release; override with DISTRO=<id>.
+ifeq ($(origin DISTRO),undefined)
+DISTRO := $(shell . /etc/os-release 2>/dev/null; echo $$ID)
+endif
+
+# Prefix for commands run directly by recipes: prints them instead under DRY_RUN.
+RUN := $(if $(DRY_RUN),echo would:)
+
+PKGS := sh lib/pkgs.sh packages.conf $(DISTRO)
+
 PLUG_URL := https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
 
-.PHONY: help user config vars git nvim opencode sway alacritty nano yay \
-	nvidia intel etc pacman network polkit grub zram sudo clean \
-	clean-links clean-backups
+.PHONY: help config vars git nvim opencode sway alacritty nano \
+	nvidia intel network polkit grub zram sudo clean \
+	clean-links clean-backups packages-cli config-cli cli \
+	packages-desktop config-desktop desktop packages-optional
+
+# Distro fragment: defines PKG_INSTALL and distro-only targets.
+-include distro/$(DISTRO).mk
+
+# Fallback without a fragment: package targets fail instead of running package names.
+PKG_INSTALL ?= sh -c 'echo "no package install command for DISTRO=$(DISTRO)" >&2; exit 1' --
 
 help: ## print this help message
 	$(Q) echo "Usage: make [V=1] TARGET..."
@@ -26,15 +44,36 @@ help: ## print this help message
 	$(Q) awk '/^[[:alnum:]_.-]+:.*## / { \
 		t = substr($$0, 1, index($$0, ":") - 1); \
 		d = substr($$0, index($$0, "## ") + 3); \
-		printf "  %-16s %s\n", t, d }' $(firstword $(MAKEFILE_LIST))
+		printf "  %-18s %s\n", t, d }' $(firstword $(MAKEFILE_LIST)) $(wildcard distro/$(DISTRO).mk)
 
 $(STAMPS):
 	$(Q) mkdir -p $@
 
 sudo:
-	$(Q) $(if $(SUDO),$(SUDO) -v)
+	$(Q) $(if $(SUDO),$(RUN) $(SUDO) -v)
 
-user: config vars git nvim yay ## install user specific configs
+# --- tiers ------------------------------------------------------------------
+
+# Shell snippet: install the names in $$pkgs, skipping if empty.
+pkg_install = [ -z "$$pkgs" ] || $(RUN) $(PKG_INSTALL) $$pkgs
+
+packages-cli: ## install [cli] packages for $(DISTRO)
+	$(Q) pkgs=$$($(PKGS) cli) || exit 1; $(pkg_install)
+
+config-cli: config vars git nvim ## portable CLI configs
+
+cli: packages-cli config-cli ## CLI packages and configs
+
+packages-desktop: packages-cli ## install [desktop] packages
+	$(Q) pkgs=$$($(PKGS) desktop) || exit 1; $(pkg_install)
+
+config-desktop: config-cli sway alacritty ## desktop configs (sway, alacritty, mako, i3status, ...)
+
+desktop: cli packages-desktop config-desktop ## desktop packages and configs
+
+packages-optional: ## interactively install [optional] packages
+	$(Q) list=$$($(PKGS) optional) || exit 1; [ -n "$$list" ] || exit 0; \
+		pkgs=$$(printf '%s\n' "$$list" | $(DOT) pick) || exit 1; $(pkg_install)
 
 # --- config -----------------------------------------------------------------
 
@@ -46,7 +85,7 @@ $(STAMPS)/config: | $(STAMPS)
 	$(Q) $(DOT) link config/inputrc $(XDG_CONFIG_HOME)/readline/inputrc
 	$(Q) $(DOT) link config/screenrc $(XDG_CONFIG_HOME)/screen/screenrc
 	$(Q) $(DOT) link config/tmux.conf $(XDG_CONFIG_HOME)/tmux/tmux.conf
-	$(Q) touch $@
+	$(Q) $(RUN) touch $@
 
 $(XDG_CONFIG_HOME)/htop/htoprc: config/htoprc
 	$(Q) $(DOT) install $< $@
@@ -61,7 +100,7 @@ $(STAMPS)/vars: | $(STAMPS)
 	$(Q) $(DOT) link vars/mozilla.conf $(XDG_CONFIG_HOME)/environment.d/mozilla.conf
 	$(Q) $(DOT) link vars/qt.conf $(XDG_CONFIG_HOME)/environment.d/qt.conf
 	$(Q) $(DOT) link vars/pyenv.conf $(XDG_CONFIG_HOME)/environment.d/pyenv.conf
-	$(Q) touch $@
+	$(Q) $(RUN) touch $@
 
 # --- nano -------------------------------------------------------------------
 
@@ -69,7 +108,7 @@ nano: $(STAMPS)/nano ## nano config
 
 $(STAMPS)/nano: | $(STAMPS)
 	$(Q) $(DOT) link config/nanorc $(HOME)/.nanorc
-	$(Q) touch $@
+	$(Q) $(RUN) touch $@
 
 # --- git --------------------------------------------------------------------
 
@@ -79,10 +118,10 @@ $(STAMPS)/git: | $(STAMPS)
 	$(Q) $(DOT) link git/gitconfig $(XDG_CONFIG_HOME)/git/config
 	$(Q) $(DOT) link git/git-template $(XDG_CONFIG_HOME)/git/git-template
 	$(Q) $(DOT) link git/ctags-hook $(XDG_CONFIG_HOME)/git/ctags-hook
-	$(Q) touch $@
+	$(Q) $(RUN) touch $@
 
 $(XDG_CONFIG_HOME)/git/git-user:
-	$(Q) XDG_CONFIG_HOME=$(XDG_CONFIG_HOME) sh git/git-user.sh
+	$(Q) $(RUN) XDG_CONFIG_HOME=$(XDG_CONFIG_HOME) sh git/git-user.sh
 
 # --- opencode ---------------------------------------------------------------
 
@@ -96,7 +135,7 @@ $(STAMPS)/opencode: | $(STAMPS)
 	$(Q) $(DOT) link opencode/agents/ $(XDG_CONFIG_HOME)/opencode/agents/
 	$(Q) $(DOT) link opencode/plugins/ $(XDG_CONFIG_HOME)/opencode/plugins/
 	$(Q) $(DOT) link opencode/opencode.conf $(XDG_CONFIG_HOME)/environment.d/opencode.conf
-	$(Q) touch $@
+	$(Q) $(RUN) touch $@
 
 # --- nvim -------------------------------------------------------------------
 
@@ -113,7 +152,7 @@ $(STAMPS)/nvim: | $(STAMPS)
 	$(Q) $(DOT) link nvim/lua $(XDG_CONFIG_HOME)/nvim/lua
 	$(Q) $(DOT) link nvim/colors $(XDG_CONFIG_HOME)/nvim/colors
 	$(Q) $(DOT) link nvim/after $(XDG_CONFIG_HOME)/nvim/after
-	$(Q) touch $@
+	$(Q) $(RUN) touch $@
 
 $(XDG_CONFIG_HOME)/nvim/autoload/plug.vim:
 	$(Q) $(DOT) fetch $(PLUG_URL) $@
@@ -124,21 +163,7 @@ alacritty: $(STAMPS)/alacritty ## alacritty terminal config
 
 $(STAMPS)/alacritty: | $(STAMPS)
 	$(Q) $(DOT) link config/alacritty.toml $(XDG_CONFIG_HOME)/alacritty/alacritty.toml
-	$(Q) touch $@
-
-# --- yay --------------------------------------------------------------------
-
-yay: $(STAMPS)/yay /usr/bin/yay ## install yay pacman wrapper
-
-$(STAMPS)/yay: | $(STAMPS)
-	$(Q) $(DOT) link config/yay.json $(XDG_CONFIG_HOME)/yay/config.json
-	$(Q) touch $@
-
-# makepkg elevates itself via sudo for -si; left interactive to confirm deps.
-/usr/bin/yay:
-	$(Q) rm -rf /tmp/yay
-	$(Q) git clone https://aur.archlinux.org/yay /tmp/yay
-	$(Q) cd /tmp/yay && makepkg -sircC
+	$(Q) $(RUN) touch $@
 
 # --- sway -------------------------------------------------------------------
 
@@ -157,8 +182,8 @@ $(STAMPS)/sway: | $(STAMPS)
 	$(Q) $(DOT) link config/mako $(XDG_CONFIG_HOME)/mako/config
 	$(Q) $(DOT) link i3status/i3status.conf $(XDG_CONFIG_HOME)/i3status/config
 	$(Q) $(DOT) link sway/env/sway.conf $(XDG_CONFIG_HOME)/environment.d/sway.conf
-	$(Q) mkdir -p $(XDG_CONFIG_HOME)/sway/quirks
-	$(Q) touch $@
+	$(Q) $(RUN) mkdir -p $(XDG_CONFIG_HOME)/sway/quirks
+	$(Q) $(RUN) touch $@
 
 $(HOME)/.local/bin/i3status-run: i3status/i3status-run
 	$(Q) $(DOT) install $< $@
@@ -185,22 +210,15 @@ intel: $(STAMPS)/graphics ## intel specific config
 $(STAMPS)/graphics: | $(STAMPS)
 	$(Q) $(if $(GRAPHICS_SRC),,$(error use 'make nvidia' or 'make intel'))
 	$(Q) $(DOT) link $(GRAPHICS_SRC) $(XDG_CONFIG_HOME)/environment.d/graphics.conf
-	$(Q) touch $@
+	$(Q) $(RUN) touch $@
 
 # --- /etc -------------------------------------------------------------------
-
-etc: pacman network grub ## config files in /etc
-
-pacman: /etc/pacman.conf ## pacman config
 
 network: /etc/systemd/network/wired.network /etc/systemd/network/wireless.network ## systemd-networkd config
 
 polkit: /etc/polkit-1/rules.d/wheel.rules ## polkit rules
 
 grub: /etc/default/grub ## install grub config
-
-/etc/pacman.conf: etc/pacman.conf | sudo
-	$(Q) $(SUDO) $(DOT) install $< $@
 
 /etc/systemd/network/wired.network: etc/network/wired.network | sudo
 	$(Q) $(SUDO) $(DOT) install $< $@
@@ -219,10 +237,10 @@ grub: /etc/default/grub ## install grub config
 zram: /etc/udev/rules.d/99-zram.rules | sudo ## zram config
 	$(Q) $(SUDO) $(DOT) append /etc/modules-load.d/zram.conf "zram"
 	$(Q) $(SUDO) $(DOT) append /etc/fstab "/dev/zram0 none swap sw,pri=100 0 0"
-	$(Q) $(SUDO) modprobe zram && sleep 0.5 && $(SUDO) swapon -a # sleep lets udev initialize the device
+	$(Q) $(RUN) $(SUDO) modprobe zram && $(RUN) sleep 0.5 && $(RUN) $(SUDO) swapon -a # sleep lets udev initialize the device
 
 /etc/udev/rules.d/99-zram.rules: | sudo
-	$(Q) $(SUDO) sh etc/zram-rule.sh $@
+	$(Q) $(RUN) $(SUDO) sh etc/zram-rule.sh $@
 
 # --- clean ------------------------------------------------------------------
 
