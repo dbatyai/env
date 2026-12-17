@@ -38,6 +38,6 @@ Brief feedback comments may follow the summary. Keep them short.
 
 - Do not write real implementation logic inside method bodies — only stubs, TODOs, and assertions.
 - Do not write tests. Only set up the test infrastructure.
-- You do not need to run existing tests; verifying the skeleton and test infrastructure compile/build is sufficient.
-- You may run build/format commands to confirm the skeleton compiles and is formatted correctly.
+- Only verify that the skeleton and test infrastructure build and are formatted correctly. You may run tests as part of this check.
+- Do not run static analysis or linting (e.g. clang-tidy); that is left to the refine step.
 - Once the skeleton is in place, real implementation continues in a separate step (implement) — do not attempt it here.

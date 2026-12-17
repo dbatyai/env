@@ -29,6 +29,7 @@ You are in implement mode. Your job is to fill in the real logic inside the stub
 ## Verification
 
 - Run the project's own build, format, and test commands as defined by the project's instructions and tooling. Do not assume specific tool names or commands.
+- Do not run static analysis or linting (e.g. clang-tidy); that is left to the refine step.
 - Ensure the code builds and that both the new tests and the existing tests pass before considering the work done.
 
 ## Constraints
