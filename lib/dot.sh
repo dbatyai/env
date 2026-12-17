@@ -14,6 +14,7 @@ Ops:
   install <src> <dest> [mode]   copy src to dest with parent dirs, backing up dest
   append  <file> <line>         append line to file unless already present
   fetch   <url> <dest>          download url to dest, creating parent dirs
+  font    <url> <dir>           download a .tar.xz font archive, extract into dir, refresh font cache
   prune   <repo> <dir[:depth]>...
                                 remove broken symlinks under dirs pointing into repo
   unbackup <dir[:depth]>...     interactively remove *~ backups under dirs
@@ -146,6 +147,32 @@ dot_fetch() {
 	echo "fetch '$url' -> '$dest'"
 }
 
+# Download a .tar.xz font archive from <url> and replace <dir> with its contents.
+# <dir>/.source records the url; an unchanged url skips the download.
+dot_font() {
+	[ $# -eq 2 ] || usage
+	url=$1
+	dir=$(strip_slash "$2")
+	if [ -f "$dir/.source" ] && [ "$(cat "$dir/.source")" = "$url" ]; then
+		return 0
+	fi
+	act "font '$url' -> '$dir'" || return 0
+	parent=$(dirname "$dir")
+	mkdir -p "$parent"
+	tmp=$(mktemp -d "$parent/.dot-font.XXXXXX")
+	trap 'rm -rf "$tmp"' EXIT INT TERM
+	curl -fL -o "$tmp/archive.tar.xz" "$url"
+	mkdir "$tmp/out"
+	tar -xJf "$tmp/archive.tar.xz" -C "$tmp/out"
+	printf '%s\n' "$url" >"$tmp/out/.source"
+	rm -rf "$dir"
+	mv -T "$tmp/out" "$dir"
+	rm -rf "$tmp"
+	trap - EXIT INT TERM
+	fc-cache -f "$parent"
+	echo "font '$url' -> '$dir'"
+}
+
 # Remove broken symlinks under each <dir[:depth]> whose target lies inside <repo>.
 dot_prune() {
 	[ $# -ge 2 ] || usage
@@ -223,6 +250,7 @@ link) dot_link "$@" ;;
 install) dot_install "$@" ;;
 append) dot_append "$@" ;;
 fetch) dot_fetch "$@" ;;
+font) dot_font "$@" ;;
 prune) dot_prune "$@" ;;
 unbackup) dot_unbackup "$@" ;;
 pick) dot_pick "$@" ;;

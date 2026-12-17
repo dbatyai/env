@@ -29,7 +29,7 @@ PLUG_URL := https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
 .PHONY: help config vars git nvim opencode sway alacritty nano \
 	nvidia intel network polkit grub zram sudo clean \
 	clean-links clean-backups packages-cli config-cli cli \
-	packages-desktop config-desktop desktop packages-optional
+	packages-desktop config-desktop desktop packages-optional fonts fontconfig
 
 # Distro fragment: defines PKG_INSTALL and distro-only targets.
 -include distro/$(DISTRO).mk
@@ -67,9 +67,9 @@ cli: packages-cli config-cli ## CLI packages and configs
 packages-desktop: packages-cli ## install [desktop] packages
 	$(Q) pkgs=$$($(PKGS) desktop) || exit 1; $(pkg_install)
 
-config-desktop: config-cli sway alacritty ## desktop configs (sway, alacritty, mako, i3status, ...)
+config-desktop: config-cli fontconfig sway alacritty ## desktop configs
 
-desktop: cli packages-desktop config-desktop ## desktop packages and configs
+desktop: cli packages-desktop config-desktop fonts ## desktop packages, configs and fonts
 
 packages-optional: ## interactively install [optional] packages
 	$(Q) list=$$($(PKGS) optional) || exit 1; [ -n "$$list" ] || exit 0; \
@@ -164,6 +164,26 @@ alacritty: $(STAMPS)/alacritty ## alacritty terminal config
 $(STAMPS)/alacritty: | $(STAMPS)
 	$(Q) $(DOT) link config/alacritty.toml $(XDG_CONFIG_HOME)/alacritty/alacritty.toml
 	$(Q) $(RUN) touch $@
+
+# --- fontconfig -------------------------------------------------------------
+
+fontconfig: $(STAMPS)/fontconfig ## monospace fontconfig alias (Nerd fonts, DejaVu fallback)
+
+$(STAMPS)/fontconfig: | $(STAMPS)
+	$(Q) $(DOT) link config/fontconfig/50-monospace.conf $(XDG_CONFIG_HOME)/fontconfig/conf.d/50-monospace.conf
+	$(Q) $(RUN) touch $@
+
+# --- fonts ------------------------------------------------------------------
+# Pulled in by 'desktop'; without them the fontconfig alias falls back to DejaVu Sans Mono.
+# Bump NERD_FONT_VERSION to reinstall ('dot font' skips unchanged urls).
+
+NERD_FONT_VERSION ?= v3.5.1
+NERD_FONT_URL = https://github.com/ryanoasis/nerd-fonts/releases/download/$(NERD_FONT_VERSION)
+FONT_DIR := $(HOME)/.local/share/fonts
+
+fonts: ## Nerd fonts (patched DejaVu + symbols) in ~/.local/share/fonts
+	$(Q) $(DOT) font $(NERD_FONT_URL)/DejaVuSansMono.tar.xz $(FONT_DIR)/nerd-dejavu
+	$(Q) $(DOT) font $(NERD_FONT_URL)/NerdFontsSymbolsOnly.tar.xz $(FONT_DIR)/nerd-symbols
 
 # --- sway -------------------------------------------------------------------
 

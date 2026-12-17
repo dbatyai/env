@@ -10,9 +10,7 @@ default_border pixel 1
 focus_follows_mouse no
 titlebar_padding 4 1
 
-# This font is widely installed, provides lots of unicode glyphs, right-to-left
-# text rendering and scalability on retina/hidpi displays (thanks to pango).
-font pango:DejaVu Sans Mono 8
+font pango:monospace 8
 seat * xcursor_theme Adwaita 16
 
 include quirks/*

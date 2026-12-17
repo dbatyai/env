@@ -16,6 +16,7 @@ make packages-cli         # packages or configs on their own:
 make config-cli           #   packages-cli, config-cli,
 make packages-desktop     #   packages-desktop, config-desktop
 make config-desktop
+make fonts                # Nerd fonts in ~/.local/share/fonts (part of desktop)
 make packages-optional    # extra packages, asks per package
 ```
 
